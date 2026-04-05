@@ -12,43 +12,63 @@
 (function () {
     "use strict";
 
+    function parseQuantity(val) {
+        let s = val.replace(/-/g, ' ').trim();
+        if (s.includes('/')) {
+            let parts = s.split(/\s+/);
+            if (parts.length === 2) {
+                let frac = parts[1].split('/');
+                return parseFloat(parts[0]) + (parseFloat(frac[0]) / parseFloat(frac[1]));
+            } else {
+                let frac = s.split('/');
+                return parseFloat(frac[0]) / parseFloat(frac[1]);
+            }
+        }
+        return parseFloat(s);
+    }
+
     const CONFIG = {
         units: [
             {
                 // Mass
-                regex: /(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:pounds?|lbs?)(?!\w)/gi,
                 factor: 0.453592,
                 unit: "kg"
             },
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:oz|ounces?)/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:ounces?|oz)(?!\w)/gi,
                 factor: 28.3495,
                 unit: "g"
             },
             // Length
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:in|inches?|")/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:inches?|in|")(?!\w)/gi,
                 factor: 2.54,
                 unit: "cm"
             },
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:ft|feet|')/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:feet|ft|')(?!\w)/gi,
                 factor: 0.3048,
                 unit: "m"
             },
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:mi|miles?)/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:miles?|mi)(?!\w)/gi,
                 factor: 1.60934,
                 unit: "km"
             },
             // Volume (common in grocery)
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:gal|gallons?)/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:gallons?|gal)(?!\w)/gi,
                 factor: 3.78541,
                 unit: "L"
             },
             {
-                regex: /(\d+(?:\.\d+)?)\s*(?:fl\s*oz|fluid\s*ounces?)/gi,
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:quarts?|qt)(?!\w)/gi,
+                factor: 0.946353,
+                unit: "L"
+            },
+            {
+                regex: /(\d+(?:[\s-]*\d+\/\d+|\/\d+|\.\d+)?)\s*(?:fluid\s*ounces?|fl\s*oz)(?!\w)/gi,
                 factor: 29.5735,
                 unit: "mL"
             }
@@ -106,7 +126,7 @@
                     if (nextPart.trim().startsWith(`(${u.unit}`)) return match;
 
                     changed = true;
-                    const num = parseFloat(val);
+                    const num = parseQuantity(val);
                     // Smart formatting: if > 1000g, use kg, etc? For now, stick to direct conversion
                     // Maybe round to reasonable decimals
                     let converted = num * u.factor;
