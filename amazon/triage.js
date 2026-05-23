@@ -99,6 +99,22 @@
         el.classList.remove("at-s", "at-d");
         if (status) el.classList.add(`at-${status}`);
       });
+
+      const detailUi = document.querySelector(`.at-detail-ui[data-asin="${asin}"]`);
+      if (detailUi) {
+        detailUi.classList.remove("at-s", "at-d");
+        if (status) {
+          detailUi.classList.add(`at-${status}`);
+        }
+        const statusText = detailUi.querySelector(".at-detail-status");
+        if (statusText) {
+          statusText.innerHTML = status === "s" 
+            ? "<span>★</span> Shortlisted" 
+            : status === "d" 
+              ? "<span>✕</span> Discarded" 
+              : "";
+        }
+      }
     },
 
     clearAll() {
@@ -107,6 +123,13 @@
       this.save();
       document.querySelectorAll(".at-s, .at-d").forEach(el => el.classList.remove("at-s", "at-d"));
       document.querySelector(".at-banner")?.remove();
+      
+      const detailUi = document.querySelector(".at-detail-ui");
+      if (detailUi) {
+        detailUi.classList.remove("at-s", "at-d");
+        const statusText = detailUi.querySelector(".at-detail-status");
+        if (statusText) statusText.textContent = "";
+      }
     },
 
     getCounts() {
@@ -217,6 +240,41 @@
         .at-banner { display: flex; width: fit-content; margin-bottom: 8px; gap: 6px; }
         .at-banner.at-s { background: ${c.shortlist.bannerBg}; color: ${c.shortlist.text}; border: 1px solid ${c.shortlist.bannerBorder}; }
         .at-banner.at-d { background: ${c.discard.bannerBg}; color: ${c.discard.text}; border: 1px solid ${c.discard.bannerBorder}; }
+
+        /* Detail Page UI */
+        .at-detail-ui {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-bottom: 12px;
+          padding: 8px 16px;
+          border-radius: 6px;
+          border: 1px solid ${c.neutral.border};
+          background: transparent;
+          font-family: inherit;
+          transition: all 0.2s ease;
+          width: fit-content;
+        }
+        .at-detail-ui.at-s {
+          background: ${c.shortlist.bannerBg};
+          border-color: ${c.shortlist.bannerBorder};
+          color: ${c.shortlist.text};
+        }
+        .at-detail-ui.at-d {
+          background: ${c.discard.bannerBg};
+          border-color: ${c.discard.bannerBorder};
+          color: ${c.discard.text};
+        }
+        .at-detail-ui .at-btn {
+          display: inline-grid;
+        }
+        .at-detail-status {
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .at-detail-status:empty {
+          display: none;
+        }
       `;
       const style = document.createElement("style");
       style.textContent = css;
@@ -301,14 +359,20 @@
         e.preventDefault();
         e.stopPropagation();
 
-        const card = btn.closest("div[data-asin]");
-        if (!card) return;
+        const container = btn.closest("[data-asin]");
+        if (!container) return;
 
-        // Try to grab title
-        const titleEl = card.querySelector("h2");
-        const title = titleEl ? titleEl.textContent.trim() : card.getAttribute("data-asin");
+        const asin = container.getAttribute("data-asin");
+        let title = null;
+        if (container.classList.contains("at-detail-ui")) {
+          const detailTitleEl = document.getElementById("productTitle");
+          title = detailTitleEl ? detailTitleEl.textContent.trim() : asin;
+        } else {
+          const titleEl = container.querySelector("h2");
+          title = titleEl ? titleEl.textContent.trim() : asin;
+        }
 
-        this.setStatus(card.getAttribute("data-asin"), btn.classList.contains("s") ? "s" : "d", title);
+        this.setStatus(asin, btn.classList.contains("s") ? "s" : "d", title);
       });
 
       document.addEventListener("mouseover", (e) => {
@@ -317,21 +381,44 @@
       });
 
       document.addEventListener("keydown", (e) => {
-        if (!this.hoverAsin || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-        const k = e.key.toLowerCase();
+        if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
 
+        let asin = this.hoverAsin;
+        if (!asin) {
+          // Fall back to detail page ASIN if not hovering over a search card
+          asin = document.getElementById("ASIN")?.value;
+        }
+        if (!asin) return;
+
+        const k = e.key.toLowerCase();
         let status = null;
         if (k === "s") status = "s";
         else if (k === "d") status = "d";
         else if (k === "x") status = null;
         else return;
 
-        // Try to grab title from the hovered card
-        const card = document.querySelector(`div[data-asin="${this.hoverAsin}"]`);
-        const titleEl = card ? card.querySelector("h2") : null;
-        const title = titleEl ? titleEl.textContent.trim() : this.hoverAsin;
+        let title = null;
+        const card = document.querySelector(`div[data-asin="${asin}"]`);
+        if (card) {
+          const titleEl = card.querySelector("h2");
+          title = titleEl ? titleEl.textContent.trim() : asin;
+        } else {
+          const detailTitleEl = document.getElementById("productTitle");
+          title = detailTitleEl ? detailTitleEl.textContent.trim() : asin;
+        }
 
-        this.setStatus(this.hoverAsin, status, title);
+        this.setStatus(asin, status, title);
+      });
+
+      window.addEventListener("storage", (e) => {
+        if (e.key === CONFIG.key) {
+          this.load();
+          document.querySelectorAll("[data-asin]").forEach(el => {
+            const asin = el.getAttribute("data-asin");
+            if (asin) this.sync(asin);
+          });
+          this.updateToolbar();
+        }
       });
     },
 
@@ -353,15 +440,26 @@
     checkDetailPage() {
       const asin = document.getElementById("ASIN")?.value;
       if (asin) {
-        const item = this.getItem(asin);
-        if (item) {
-          const title = document.getElementById("productTitle");
-          if (title) {
-            const b = document.createElement("div");
-            b.className = `at-banner at-${item.status}`;
-            b.innerHTML = item.status === "s" ? "<span>★</span> Shortlisted" : "<span>✕</span> Discarded";
-            title.parentNode.insertBefore(b, title);
-          }
+        const title = document.getElementById("productTitle");
+        if (title && !document.querySelector(`.at-detail-ui[data-asin="${asin}"]`)) {
+          const item = this.getItem(asin);
+          const ui = document.createElement("div");
+          ui.className = "at-detail-ui";
+          ui.setAttribute("data-asin", asin);
+          if (item) ui.classList.add(`at-${item.status}`);
+
+          const statusLabel = item 
+            ? (item.status === "s" ? "<span>★</span> Shortlisted" : "<span>✕</span> Discarded") 
+            : "";
+
+          ui.innerHTML = `
+            <button class="at-btn s" title="Shortlist (S)">★</button>
+            <button class="at-btn d" title="Discard (D)">✕</button>
+            <span class="at-detail-status">${statusLabel}</span>
+          `;
+          
+          const target = title.closest('#titleSection') || title.parentNode;
+          target.parentNode.insertBefore(ui, target);
         }
       }
     }
